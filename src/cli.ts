@@ -14,7 +14,9 @@ import { setSecret, getSecret, deleteSecret } from "./lib/keychain.ts";
 import * as out from "./lib/output.ts";
 import { error as showError } from "./lib/output.ts";
 import { readSecret } from "./lib/prompt.ts";
+import { type OAuth2Config } from "./lib/oauth2.ts";
 import { gmailProvider, GMAIL_OAUTH2_CONFIG } from "./providers/gmail.ts";
+import { registerChatCommands } from "./chat-cli.ts";
 import { fastmailProvider } from "./providers/fastmail.ts";
 import {
   loadAccounts,
@@ -59,6 +61,7 @@ function fmtEnvelope(e: Envelope): string {
 // ── OAuth2 callback server ───────────────────────────────────────
 
 async function oauthCallbackFlow(
+  config: OAuth2Config,
   clientId: string,
   email: string,
   state: string,
@@ -107,7 +110,7 @@ async function oauthCallbackFlow(
 
     redirectUri = `http://localhost:${server.port}`;
     const baseUrl = buildAuthorizeUrl(
-      GMAIL_OAUTH2_CONFIG,
+      config,
       clientId,
       redirectUri,
       state,
@@ -134,7 +137,7 @@ const program = new Command();
 program
   .name("pigeon")
   .description("Email CLI for Gmail and Fastmail")
-  .version("0.2.1")
+  .version("0.3.0")
   .addHelpText("after", `
 OVERVIEW
   Native email client using Gmail REST API and Fastmail JMAP.
@@ -159,6 +162,13 @@ COMMAND CATEGORIES
     flag <account> <id...>           Star/flag messages
     trash <account> <id...>          Move to trash
 
+  Google Chat (Workspace accounts):
+    chat login <account>             OAuth2 flow for Chat (separate from Gmail tokens)
+    chat overview                    Unread spaces across Chat-authorized accounts
+    chat spaces <account>            List spaces, group chats and DMs
+    chat read <account> <space>      Recent messages in a space
+    chat send <account> <space> <t>  Post a message (optionally into a thread)
+
   Debug:
     raw <account> <method> <path>    Direct API call
 
@@ -174,6 +184,7 @@ EXAMPLES
   pigeon search all "from:github.com"    Search across all accounts
   pigeon archive s4t 18e3a4b2c1d0        Archive a message
   pigeon flag ae 18e3a4b2c1d0 18e3a...   Flag multiple messages
+  pigeon chat read ae "Team Standup"     Latest Google Chat messages
 
 COMPLEMENTARY TOOLS
   strap   Health recovery and sleep data
@@ -256,6 +267,7 @@ Examples:
 
       // Start callback server, open browser, wait for code
       const { code, redirectUri } = await oauthCallbackFlow(
+        GMAIL_OAUTH2_CONFIG,
         creds.clientId,
         account.email,
         state,
@@ -345,6 +357,7 @@ accountsCmd
       } else {
         for (const key of ["access-token", "refresh-token", "expires-at"]) {
           await deleteSecret(tool, key);
+          await deleteSecret(`pigeon-chat-${account.alias}`, key);
         }
       }
       out.success(`Account "${account.alias}" removed and Keychain credentials purged.`);
@@ -729,6 +742,10 @@ Examples:
       process.exit(1);
     }
   });
+
+// ── Google Chat ──────────────────────────────────────────────────
+
+registerChatCommands(program, oauthCallbackFlow);
 
 // ── Run ──────────────────────────────────────────────────────────
 
