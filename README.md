@@ -59,7 +59,7 @@ Chat never touches your Gmail login.
 
 One-time setup in the Google Cloud project that owns the OAuth client:
 
-1. Enable the **Google Chat API** and the **People API** (People resolves sender names).
+1. Enable the **Google Chat API** (and optionally the **People API**, a fallback for sender names the Chat API omits).
 2. In Google Chat API → **Configuration**, set an app name, avatar URL and description.
    Leave the interactive features off. The Chat API rejects user-auth calls until a
    Chat app is configured.

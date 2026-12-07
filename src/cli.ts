@@ -137,7 +137,7 @@ const program = new Command();
 program
   .name("pigeon")
   .description("Email CLI for Gmail and Fastmail")
-  .version("0.3.0")
+  .version("0.3.1")
   .addHelpText("after", `
 OVERVIEW
   Native email client using Gmail REST API and Fastmail JMAP.

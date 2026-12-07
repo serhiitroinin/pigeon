@@ -25,6 +25,8 @@ import {
   sendMessage,
   senderLabel,
   spaceLabels,
+  cardText,
+  unnamedUsers,
   type ChatMessage,
   type ChatSpace,
 } from "./providers/gchat.ts";
@@ -71,7 +73,7 @@ function indent(text: string, prefix: string): string {
 }
 
 async function printMessages(account: AccountConfig, messages: ChatMessage[]): Promise<void> {
-  const cache = await resolveUsers(account, messages.map((m) => m.sender.name));
+  const cache = await resolveUsers(account, unnamedUsers(messages.map((m) => m.sender)));
   let lastThread = "";
   for (const m of messages) {
     const thread = m.thread?.name ?? "";
@@ -79,7 +81,7 @@ async function printMessages(account: AccountConfig, messages: ChatMessage[]): P
     const marker = reply ? "  ↳ " : "";
     const head = `${marker}${fmtTime(m.createTime)}  ${senderLabel(m.sender, cache)}`;
     console.log(reply ? head : `\n${head}`);
-    const body = m.text?.trim() || "";
+    const body = m.text?.trim() || cardText(m);
     if (body) console.log(indent(body, reply ? "      " : "    "));
     for (const a of m.attachment ?? []) {
       console.log(`${reply ? "      " : "    "}[attachment: ${a.contentName ?? a.contentType ?? "file"}]`);
@@ -102,7 +104,7 @@ Details:
   The Chat API only works for Google Workspace accounts, not @gmail.com.
 
   One-time Google Cloud setup (same project as the OAuth client):
-    1. Enable "Google Chat API" and "People API".
+    1. Enable "Google Chat API" (People API optional: fallback for names).
     2. Google Chat API → Configuration: give the app a name, avatar URL and
        description. Leave interactive features off. The API refuses
        user-auth calls until a Chat app is configured.
