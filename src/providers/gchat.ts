@@ -38,6 +38,7 @@ export interface ChatUser {
   name: string; // users/123
   type?: "HUMAN" | "BOT";
   displayName?: string;
+  email?: string;
 }
 
 export interface ChatMessage {
@@ -48,6 +49,8 @@ export interface ChatMessage {
   thread?: { name: string };
   threadReply?: boolean;
   attachment?: { contentName?: string; contentType?: string }[];
+  cards?: unknown[];
+  cardsV2?: unknown[];
   deletionMetadata?: unknown;
 }
 
@@ -270,16 +273,52 @@ export async function spaceLabels(
   const members = await Promise.all(
     unnamed.map((s) => listMembers(account, s.name).catch(() => [] as ChatUser[])),
   );
-  const cache = await resolveUsers(account, members.flat().map((m) => m.name));
+  const cache = await resolveUsers(account, unnamedUsers(members.flat()));
 
   for (const s of spaces) {
     if (s.displayName) labels.set(s.name, s.displayName);
   }
   unnamed.forEach((s, i) => {
+    const me = account.email.toLowerCase();
     const others = members[i]!
-      .filter((m) => cache[m.name]?.email?.toLowerCase() !== account.email.toLowerCase())
+      .filter((m) => (m.email ?? cache[m.name]?.email)?.toLowerCase() !== me)
       .map((m) => senderLabel(m, cache));
     labels.set(s.name, others.length ? others.join(", ") : "(direct message)");
   });
   return labels;
+}
+
+/** Users the Chat API returned without a display name (only these need a People lookup). */
+export function unnamedUsers(users: ChatUser[]): string[] {
+  return users.filter((u) => !u.displayName).map((u) => u.name);
+}
+
+const CARD_TEXT_KEYS = new Set(["title", "subtitle", "text", "topLabel", "bottomLabel", "content"]);
+
+/** Plain-text rendering of a bot message's cards (legacy `cards` and `cardsV2`). */
+export function cardText(message: Pick<ChatMessage, "cards" | "cardsV2">): string {
+  const parts: string[] = [];
+  const walk = (node: unknown): void => {
+    if (Array.isArray(node)) return node.forEach(walk);
+    if (!node || typeof node !== "object") return;
+    for (const [k, v] of Object.entries(node)) {
+      if (typeof v === "string" && CARD_TEXT_KEYS.has(k)) parts.push(v);
+      else walk(v);
+    }
+  };
+  walk([...(message.cards ?? []), ...(message.cardsV2 ?? [])]);
+  return parts
+    .map((t) =>
+      t
+        .replace(/<br\s*\/?>/gi, "\n")
+        .replace(/<[^>]+>/g, "")
+        .replace(/&amp;/g, "&")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .trim(),
+    )
+    .filter(Boolean)
+    .join("\n");
 }
